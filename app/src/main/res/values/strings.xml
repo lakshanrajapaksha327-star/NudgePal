@@ -1,19 +1,317 @@
 <resources>
     <string name="app_name">NudgePal</string>
-    <string name="sample_data_badge">Sample Preview Data</string>
-    <string name="sample_data_banner_desc">Using clearly labeled preview data for Stage 1 UI exploration. Real Android usage stats connect in Stage 2.</string>
-    <string name="nav_today">Today</string>
-    <string name="nav_apps">Apps</string>
-    <string name="nav_schedule">Schedule</string>
-    <string name="nav_insights">Insights</string>
-    <string name="nav_settings">Settings</string>
-    <string name="companion_title">Companion</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_plan">Plan</string>
+    <string name="nav_rhythm">Rhythm</string>
+    <string name="nav_profile">Profile</string>
+    <string name="cd_nav_home">Home tab</string>
+    <string name="cd_nav_plan">Plan tab</string>
+    <string name="cd_nav_rhythm">Rhythm tab</string>
+    <string name="cd_nav_profile">Profile tab</string>
+
+    <!-- Common Actions & Accessibility -->
+    <string name="action_back">Back</string>
+    <string name="action_next">Continue</string>
+    <string name="action_finish">Get started</string>
+    <string name="action_not_now">Not now</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_done">Done</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_close">Close</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_enable">Enable</string>
+    <string name="action_stop">Stop</string>
+    <string name="cd_back">Go back</string>
     <string name="cd_companion_avatar">NudgePal companion avatar</string>
-    <string name="cd_open_companion">Open companion screen</string>
-    <string name="cd_back">Navigate back</string>
-    <string name="cd_add_reminder">Add new reminder</string>
-    <string name="cd_search_apps">Search applications</string>
-    <string name="cd_clear_search">Clear search</string>
-    <string name="cd_edit_goal">Edit daily screen-time goal</string>
-    <string name="cd_notifications">Reminder overview</string>
+    <string name="cd_onboarding_progress">Onboarding step %1$d of %2$d</string>
+    <string name="cd_usage_gauge">Today\'s screen time gauge</string>
+    <string name="cd_add_reminder">Add reminder</string>
+    <string name="cd_search">Search apps</string>
+    <string name="cd_close_panel">Close panel</string>
+    <string name="cd_taper_chart">Five-week taper goal chart</string>
+
+    <!-- Onboarding Step 1: Welcome -->
+    <string name="onboarding_step_label">Step %1$d of %2$d</string>
+    <string name="onboarding_welcome_title">Hi, I\'m your NudgePal.</string>
+    <string name="onboarding_welcome_subtitle">I\'m here to help you use your phone on your own terms.</string>
+    <string name="onboarding_welcome_point_1">I show your real screen time clearly, without judgment or guilt.</string>
+    <string name="onboarding_welcome_point_2">We shrink your daily limits slowly, at a pace you choose.</string>
+    <string name="onboarding_welcome_point_3">All your data stays right here on your phone. No accounts, no cloud, no ads.</string>
+
+    <!-- Onboarding Step 2: Your Why -->
+    <string name="onboarding_why_title">What would you like more of in your life?</string>
+    <string name="onboarding_why_subtitle">We\'ll gently reflect your own goal back when scrolling gets sticky.</string>
+    <string name="why_sleep">More restful sleep</string>
+    <string name="why_family">Time with family &amp; friends</string>
+    <string name="why_projects">Personal projects &amp; reading</string>
+    <string name="why_focus">Peace of mind &amp; focus</string>
+    <string name="why_other">Other</string>
+    <string name="onboarding_why_field_label">My personal reason</string>
+    <string name="onboarding_why_field_hint">For example: I want to read before bed instead of scrolling.</string>
+    <string name="onboarding_why_char_count">%1$d / %2$d</string>
+
+    <!-- Onboarding Step 3: Companion Personality & Nickname -->
+    <string name="onboarding_companion_title">Pick your companion\'s vibe</string>
+    <string name="onboarding_companion_subtitle">Choose how you\'d like NudgePal to check in with you.</string>
+    <string name="personality_cheerful_title">Cheerful Buddy</string>
+    <string name="personality_cheerful_sample">Hey %1$s, ready for a fresh start today?</string>
+    <string name="personality_calm_title">Calm Coach</string>
+    <string name="personality_calm_sample">Take a quiet breath, %1$s. What matters most today?</string>
+    <string name="personality_playful_title">Playful Friend</string>
+    <string name="personality_playful_sample">Morning, %1$s. Want to outsmart autopilot today?</string>
+    <string name="onboarding_nickname_label">What should I call you?</string>
+    <string name="onboarding_nickname_default">Chief</string>
+
+    <!-- Onboarding Step 4: Intensity & Quiet Hours -->
+    <string name="onboarding_pace_title">Set your gentle guardrails</string>
+    <string name="onboarding_pace_subtitle">You can change these anytime. NudgePal never blocks an app.</string>
+    <string name="onboarding_intensity_label">Nudge intensity</string>
+    <string name="intensity_chill_title">Chill</string>
+    <string name="intensity_chill_desc">Rare check-ins (levels 1 and 2 only) and a calm mirror.</string>
+    <string name="intensity_balanced_title">Balanced</string>
+    <string name="intensity_balanced_desc">All nudge levels with a 3-second curious pause. Recommended.</string>
+    <string name="intensity_firm_title">Firm</string>
+    <string name="intensity_firm_desc">All levels, shorter snoozes, and a 5-second pause.</string>
+    <string name="onboarding_quiet_hours_label">Quiet hours</string>
+    <string name="onboarding_quiet_hours_desc">No habit nudges during your rest window.</string>
+    <string name="onboarding_quiet_start">Starts</string>
+    <string name="onboarding_quiet_end">Ends</string>
+    <string name="onboarding_quiet_picker_title">Choose time</string>
+
+    <!-- Permissions -->
+    <string name="permission_usage_title">Let me see how you use your phone</string>
+    <string name="permission_usage_body">Usage Access lets NudgePal read how long each app stays open today and how often you pick up your phone.</string>
+    <string name="permission_usage_privacy">Nothing ever leaves your phone. NudgePal has no internet permission, no accounts, and no ads.</string>
+    <string name="permission_usage_how">On the next screen, find NudgePal and switch on Allow usage tracking.</string>
+    <string name="permission_usage_cta">Open Usage Access settings</string>
+    <string name="permission_usage_settings_missing">Open Android Settings, go to Usage Access, and turn on NudgePal.</string>
+
+    <string name="permission_notif_title">Allow gentle check-ins</string>
+    <string name="permission_notif_body">Notifications let NudgePal deliver quiet reminders, medication alerts, and your chosen screen-time heads-ups. You control quiet hours and daily caps.</string>
+
+    <string name="permission_exact_title">Exact timing for reminders</string>
+    <string name="permission_exact_body">Allowing exact alarms helps medication and priority reminders fire right on time, even in battery saver. If you skip this, NudgePal uses approximate alarms and marks those reminders clearly.</string>
+    <string name="permission_exact_cta">Open alarm settings</string>
+
+    <string name="permission_overlay_title">Display over other apps</string>
+    <string name="permission_overlay_body">This permission is only used for the optional Curious Pause screen when you open a limited app and for the optional floating companion bubble. NudgePal never blocks your apps.</string>
+    <string name="permission_overlay_cta">Open overlay settings</string>
+
+    <!-- Home Dashboard -->
+    <string name="home_greeting_cheerful">Hey %1$s, doing great</string>
+    <string name="home_greeting_calm">Welcome back, %1$s. Steady pace.</string>
+    <string name="home_greeting_playful">Hey %1$s, looking sharp today</string>
+    <string name="home_goal_subtitle">of %1$s daily goal</string>
+    <string name="home_goal_remaining">%1$s left today</string>
+    <string name="home_goal_over">%1$s over your goal</string>
+    <string name="home_streak_zero">Fresh start today</string>
+    <string name="home_streak_one">1 day under goal</string>
+    <string name="home_streak_many">%1$d days under goal</string>
+    <string name="home_best_week">Best week: %1$d/7 days · %2$d this month</string>
+    <string name="home_stat_pickups">Pickups</string>
+    <string name="home_stat_pauses">Mindful pauses</string>
+    <string name="home_stat_tasks">Care tasks</string>
+    <string name="home_stat_no_data">--</string>
+    <string name="home_focus_apps_title">Your focus apps</string>
+    <string name="home_focus_apps_opens">%1$d opens</string>
+    <string name="home_focus_apps_one_open">1 open</string>
+    <string name="home_focus_apps_limit">%1$s of %2$s</string>
+    <string name="home_my_why_label">My why</string>
+    <string name="home_no_data_title">No data yet</string>
+    <string name="home_no_data_body">Once you spend a minute or two in apps today, your screen time summary will appear right here.</string>
+    <string name="home_permission_card_title">Usage Access is turned off</string>
+    <string name="home_permission_card_body">NudgePal needs Usage Access to read today\'s screen time and focus apps. Everything stays on your phone.</string>
+    <string name="home_permission_card_action">Grant access</string>
+    <string name="home_loading">Reading today\'s usage...</string>
+
+    <!-- Stage 3: Notifications & Nudge Actions -->
+    <string name="channel_monitor_name">NudgePal is helping</string>
+    <string name="channel_monitor_desc">Low-priority notice while optional screen-time monitoring is active.</string>
+    <string name="channel_nudges_name">Gentle nudges</string>
+    <string name="channel_nudges_desc">Friendly check-ins when approaching or reaching your self-chosen limits.</string>
+    <string name="channel_reminders_name">Reminders</string>
+    <string name="channel_reminders_desc">High-priority alerts for medications, breaks, and daily tasks.</string>
+    <string name="channel_weekly_name">Weekly progress</string>
+    <string name="channel_weekly_desc">One Sunday summary with your taper progress and time saved.</string>
+    <string name="monitor_notif_title">NudgePal is helping</string>
+    <string name="monitor_notif_body">Watching only your limited apps on-device. Tap Stop anytime.</string>
+    <string name="nudge_action_5_more">5 more min</string>
+    <string name="nudge_action_done">I\'m done</string>
+    <string name="nudge_action_later">Remind me later</string>
+    <string name="nudge_notif_title_l1">Gentle heads-up</string>
+    <string name="nudge_notif_title_l2">Limit check-in</string>
+    <string name="nudge_notif_title_l3">Quick breather?</string>
+    <string name="reminder_action_done">Done</string>
+    <string name="reminder_action_snooze">Snooze 10 min</string>
+    <string name="reminder_med_plain">Time for your %1$s</string>
+    <string name="reminder_wind_down_body">Your wind-down window is here. Ready to rest the screen for tonight?</string>
+    <string name="weekly_report_title">Your weekly NudgePal check-in</string>
+    <string name="weekly_report_body">Saved %1$s this month. New goal suggestion: %2$s/day. Tap to review — your call.</string>
+
+    <!-- Stage 3 & 5: Plan Screen -->
+    <string name="plan_title">Plan</string>
+    <string name="plan_why_quote">Your why: \"%1$s\"</string>
+    <string name="plan_daily_goal_label">Daily total goal</string>
+    <string name="plan_monitoring_title">Active limit monitoring</string>
+    <string name="plan_monitoring_desc">Checks selected apps every 5 seconds on-device to send friendly nudges and pauses.</string>
+    <string name="plan_pause_today_title">Pause nudges for today</string>
+    <string name="plan_pause_today_desc">Takes a break until tomorrow. Medication reminders still fire.</string>
+    <string name="plan_app_limits_title">App limits</string>
+    <string name="plan_add_app">Add app</string>
+    <string name="plan_no_limits_yet">No app limits yet. Tap Add app to choose an app to keep an eye on.</string>
+    <string name="plan_app_limit_row">%1$s / day · Goal %2$s</string>
+    <string name="plan_app_pause_toggle">Curious pause</string>
+    <string name="plan_app_taper_toggle">Auto-taper</string>
+    <string name="plan_picker_title">Choose an app</string>
+    <string name="plan_picker_search">Search installed apps</string>
+    <string name="plan_limit_dialog_title">Limit for %1$s</string>
+    <string name="plan_limit_minutes">%1$d min</string>
+    <string name="plan_taper_heading">Slow &amp; steady, no cold turkey</string>
+    <string name="plan_taper_pace_line">%1$s pace · %2$d%% of baseline each week</string>
+    <string name="plan_taper_saved_card">You\'ve saved %1$s this month</string>
+    <string name="plan_taper_saved_sub">Cumulative wins — never reset to zero.</string>
+    <string name="plan_taper_pending_title">Proposed next goal: %1$s / day</string>
+    <string name="plan_taper_accept">Sounds good</string>
+    <string name="plan_taper_keep">Keep last week\'s</string>
+    <string name="plan_taper_auto">Smart auto-taper</string>
+    <string name="plan_taper_auto_desc">Adjusts weekly from your real days under goal.</string>
+    <string name="plan_taper_weekend">Looser weekends (+15%)</string>
+    <string name="plan_taper_weekend_desc">Gives you extra breathing room on Sat &amp; Sun.</string>
+    <string name="plan_taper_pause">Pause taper</string>
+    <string name="plan_taper_pause_desc">Helpful for exam weeks or travel.</string>
+    <string name="plan_taper_step_label">Weekly step</string>
+    <string name="plan_taper_step_value">-%1$d min</string>
+    <string name="plan_taper_recovery_label">Recovery mode</string>
+    <string name="plan_pace_relaxed">Relaxed</string>
+    <string name="plan_pace_steady">Steady</string>
+    <string name="plan_pace_ambitious">Ambitious</string>
+    <string name="plan_taper_action_step_down">Stepping down gently</string>
+    <string name="plan_taper_action_hold">Holding steady</string>
+    <string name="plan_taper_action_ease">Easing up by one step</string>
+    <string name="plan_taper_action_paused">Taper paused</string>
+    <string name="plan_taper_action_target">At target — maintain mode</string>
+    <string name="plan_debug_seed_button">Debug: Seed 3-week taper simulation</string>
+    <string name="plan_debug_seed_done">Seeded 21 days of sample history locally.</string>
+
+    <!-- Stage 4: Rhythm Screen -->
+    <string name="rhythm_title">Rhythm</string>
+    <string name="rhythm_filter_all">All</string>
+    <string name="rhythm_filter_med">Medication</string>
+    <string name="rhythm_filter_break">Breaks</string>
+    <string name="rhythm_filter_habit">Habits</string>
+    <string name="rhythm_filter_task">Tasks</string>
+    <string name="rhythm_priority_tag">Priority</string>
+    <string name="rhythm_take_now">Take now</string>
+    <string name="rhythm_mark_done">Done</string>
+    <string name="rhythm_inexact_warning">Approximate timing (exact alarms off)</string>
+    <string name="rhythm_empty">No reminders for this filter yet. Tap + to add one.</string>
+    <string name="rhythm_deleted_undo">Reminder removed</string>
+    <string name="rhythm_add_title">Add reminder</string>
+    <string name="rhythm_edit_title">Edit reminder</string>
+    <string name="rhythm_field_title">Title</string>
+    <string name="rhythm_field_type">Type</string>
+    <string name="rhythm_field_time">Time</string>
+    <string name="rhythm_field_days">Repeat days</string>
+    <string name="rhythm_field_onetime">One-time date (YYYY-MM-DD, optional)</string>
+    <string name="rhythm_field_notes">Notes (optional)</string>
+    <string name="rhythm_field_priority">Mark as priority</string>
+    <string name="rhythm_med_safety_note">NudgePal is a reminder tool and does not give medical advice.</string>
+    <string name="type_medication">Medication</string>
+    <string name="type_break">Break</string>
+    <string name="type_habit">Habit</string>
+    <string name="type_task">Task</string>
+    <string name="type_wind_down">Wind-down</string>
+
+    <!-- Stage 6: Curious Pause & Floating Bubble -->
+    <string name="pause_title">Quick breather, %1$s?</string>
+    <string name="pause_subtitle_scrolling">You\'ve been scrolling for %1$dm. Still want to dive back in?</string>
+    <string name="pause_subtitle_fresh">What are you here for?</string>
+    <string name="pause_reflection_hint">Optional thought (kept on-device only)</string>
+    <string name="pause_btn_breather">Take a 5-min breather</string>
+    <string name="pause_btn_snooze">Snooze 10 min</string>
+    <string name="pause_btn_done">I\'m done for now</string>
+    <string name="pause_btn_continue">Continue</string>
+    <string name="pause_wait_label">One calm breath (%1$ds)</string>
+    <string name="pause_breathing_title">Breathe with me</string>
+    <string name="pause_breathing_inhale">Breathe in slowly</string>
+    <string name="pause_breathing_hold">Hold gently</string>
+    <string name="pause_breathing_exhale">Breathe out</string>
+    <string name="pause_breathing_done">Nice pause — that was all you.</string>
+    <string name="pause_go_home">Back to home screen</string>
+
+    <string name="bubble_notif_title">Floating companion active</string>
+    <string name="bubble_notif_body">Tap the peeking companion anytime for your balance and next reminder.</string>
+    <string name="bubble_panel_title">Today\'s balance</string>
+    <string name="bubble_panel_top_apps">Top apps</string>
+    <string name="bubble_panel_next_reminder">Next reminder</string>
+    <string name="bubble_panel_no_reminder">No upcoming reminders today</string>
+
+    <!-- Profile Screen -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_companion_section">Your companion</string>
+    <string name="profile_governor_section">Nudge guardrails</string>
+    <string name="profile_max_hour">Max nudges per hour</string>
+    <string name="profile_max_day">Max nudges per day</string>
+    <string name="profile_quiet_hours">Quiet hours</string>
+    <string name="profile_features_section">Optional features</string>
+    <string name="profile_bubble_title">Floating companion bubble</string>
+    <string name="profile_bubble_desc">Small draggable companion tucked on your screen edge.</string>
+    <string name="profile_permissions_section">Permissions</string>
+    <string name="profile_perm_usage">Usage Access</string>
+    <string name="profile_perm_notif">Notifications</string>
+    <string name="profile_perm_exact">Exact Alarms</string>
+    <string name="profile_perm_overlay">Display over apps</string>
+    <string name="profile_perm_granted">Granted</string>
+    <string name="profile_privacy_note">All usage data, limits, reminders, and reflections stay strictly on this device. No internet permission, no accounts, no ads.</string>
+    <string name="profile_trust_section">Trust &amp; device help</string>
+    <string name="profile_nickname_label">Nickname</string>
+    <string name="profile_edit_nickname">Edit nickname</string>
+    <string name="profile_about_title">What NudgePal does &amp; doesn\'t do</string>
+    <string name="profile_about_sub">Local-only promise, export &amp; delete data</string>
+    <string name="profile_battery_title">Battery &amp; background help</string>
+    <string name="profile_battery_sub">Keep reminders and monitoring reliable</string>
+
+    <!-- Stage 8: Trust / About & Data Screen -->
+    <string name="about_title">What NudgePal does</string>
+    <string name="about_does_title">What it does</string>
+    <string name="about_does_1">Tracks app usage time and pickups strictly on this phone.</string>
+    <string name="about_does_2">Offers gentle reminders, pauses, and gradual taper goals you pick.</string>
+    <string name="about_does_3">Lets you pause or turn off every feature with one tap.</string>
+    <string name="about_doesnt_title">What it never does</string>
+    <string name="about_doesnt_1">Never sends your data anywhere. NudgePal has no internet permission.</string>
+    <string name="about_doesnt_2">Never reads your messages, passwords, or screen content.</string>
+    <string name="about_doesnt_3">Never hard-blocks apps or locks you out of your phone.</string>
+    <string name="about_export_button">Export my data (JSON)</string>
+    <string name="about_export_subject">NudgePal local data export</string>
+    <string name="about_delete_button">Delete all my data</string>
+    <string name="about_delete_confirm_title">Delete all local data?</string>
+    <string name="about_delete_confirm_body">This permanently removes your limits, reminders, usage history, reflections, and preferences from this phone.</string>
+    <string name="about_delete_confirm_cta">Delete everything</string>
+    <string name="about_deleted_toast">All local NudgePal data deleted.</string>
+
+    <!-- Stage 8: Battery & OEM Help Screen -->
+    <string name="battery_title">Battery &amp; background help</string>
+    <string name="battery_intro">Some Android phones aggressively close background apps, which can pause active monitoring or delay reminders.</string>
+    <string name="battery_request_button">Allow unrestricted battery</string>
+    <string name="battery_already_ignored">Battery optimization is already off for NudgePal.</string>
+    <string name="battery_oem_xiaomi">Xiaomi / Redmi / Poco: App info -&gt; Battery saver -&gt; No restrictions, and enable Autostart.</string>
+    <string name="battery_oem_oppo">Oppo / Realme: App info -&gt; Battery usage -&gt; Allow background activity and auto-launch.</string>
+    <string name="battery_oem_vivo">Vivo: Settings -&gt; Battery -&gt; Background power consumption -&gt; High background power.</string>
+    <string name="battery_oem_samsung">Samsung: Device care -&gt; Battery -&gt; Background usage limits -&gt; add NudgePal to Never sleeping apps.</string>
+    <string name="battery_oem_huawei">Huawei / Honor: App launch -&gt; turn off Manage automatically and allow Run in background.</string>
+
+    <!-- Stage 8: Home gentle cards -->
+    <string name="home_monitor_killed_title">Monitoring paused in background</string>
+    <string name="home_monitor_killed_body">Your phone may have stopped the background check. Tap to restart it or review battery tips.</string>
+    <string name="home_monitor_restart">Restart</string>
+    <string name="home_battery_tips">Battery tips</string>
+    <string name="home_gentle_help_title">Checking in warmly</string>
+    <string name="home_gentle_help_body">It looks like nights have felt heavy lately. If scrolling is wearing you down, talking with someone you trust or a professional can really help. No pressure — just here for you.</string>
+    <string name="home_gentle_help_dismiss">Got it, thanks</string>
+    <string name="home_greeting_label">Companion check-in</string>
 </resources>
