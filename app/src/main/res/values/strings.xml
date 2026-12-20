@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">NudgePal</string>
+    <string name="sample_data_badge">Sample Preview Data</string>
+    <string name="sample_data_banner_desc">Using clearly labeled preview data for Stage 1 UI exploration. Real Android usage stats connect in Stage 2.</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_schedule">Schedule</string>
+    <string name="nav_insights">Insights</string>
+    <string name="nav_settings">Settings</string>
+    <string name="companion_title">Companion</string>
+    <string name="cd_companion_avatar">NudgePal companion avatar</string>
+    <string name="cd_open_companion">Open companion screen</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_add_reminder">Add new reminder</string>
+    <string name="cd_search_apps">Search applications</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_edit_goal">Edit daily screen-time goal</string>
+    <string name="cd_notifications">Reminder overview</string>
+</resources>
