@@ -53,6 +53,7 @@ class MonitorService : Service() {
     private var currentForegroundPkg: String? = null
     private var isScreenInteractive: Boolean = true
     private val inMemoryMinutes = mutableMapOf<String, Int>()
+    private val lastPauseShownByPackage = mutableMapOf<String, Long>()
     private var inMemoryDateKey: String = ""
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -236,15 +237,20 @@ class MonitorService : Service() {
 
                 // Optional Curious Pause on fresh app open (10s per-app cooldown, respects governor/quiet hours).
                 val canDraw = Settings.canDrawOverlays(this)
-                val lastPauseAt = container.nudgeRuntimeState.getLastPauseShownAt(activePkg)
+                val persistedPauseAt = container.nudgeRuntimeState.getLastPauseShownAt(activePkg)
+                val inMemPauseAt = lastPauseShownByPackage[activePkg] ?: 0L
+                if (persistedPauseAt > inMemPauseAt) {
+                    lastPauseShownByPackage[activePkg] = persistedPauseAt
+                }
                 val snoozedUntil = container.nudgeRuntimeState.getSnoozedUntil(activePkg, now)
                 if (newlyOpenedPkg == activePkg &&
                     limit.pauseEnabled &&
                     canDraw &&
                     snoozedUntil <= now &&
-                    (now - lastPauseAt) >= PAUSE_COOLDOWN_MS &&
+                    isPauseCooldownElapsed(lastPauseShownByPackage, activePkg, now, PAUSE_COOLDOWN_MS) &&
                     NudgeGovernor.evaluate(govInput) == GovernorBlockReason.ALLOWED
                 ) {
+                    recordPauseShownInMap(lastPauseShownByPackage, activePkg, now)
                     container.nudgeRuntimeState.recordPauseShown(activePkg, now)
                     val pauseIntent = Intent(this, CuriousPauseActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -403,8 +409,26 @@ class MonitorService : Service() {
     companion object {
         private const val NOTIF_ID = 40_001
         private const val POLL_INTERVAL_MS = 5_000L
-        private const val PAUSE_COOLDOWN_MS = 10_000L
+        internal const val PAUSE_COOLDOWN_MS = 10_000L
         private const val ACTION_STOP = "com.nudgepal.app.action.STOP_MONITOR"
+
+        internal fun isPauseCooldownElapsed(
+            lastShownByPackage: Map<String, Long>,
+            packageName: String,
+            nowMillis: Long,
+            cooldownMillis: Long = PAUSE_COOLDOWN_MS
+        ): Boolean {
+            val lastShownAt = lastShownByPackage[packageName] ?: 0L
+            return (nowMillis - lastShownAt) >= cooldownMillis
+        }
+
+        internal fun recordPauseShownInMap(
+            lastShownByPackage: MutableMap<String, Long>,
+            packageName: String,
+            nowMillis: Long
+        ) {
+            lastShownByPackage[packageName] = nowMillis
+        }
 
         fun start(context: Context): Boolean {
             val app = context.applicationContext as? NudgePalApplication

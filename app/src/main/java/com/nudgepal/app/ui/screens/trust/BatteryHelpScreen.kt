@@ -2,7 +2,6 @@ package com.nudgepal.app.ui.screens.trust
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -141,15 +140,10 @@ fun isIgnoringBatteryOptimizations(context: Context): Boolean {
 }
 
 fun openBatteryOptimizationSettings(context: Context) {
-    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-        data = Uri.parse("package:${context.packageName}")
+    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK
     }
-    val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-    }
-    runCatching { context.startActivity(direct) }
-        .onFailure { runCatching { context.startActivity(fallback) } }
+    runCatching { context.startActivity(intent) }
 }
 
 @Preview(showBackground = true)

@@ -23,7 +23,6 @@ NudgePal has **no `INTERNET` permission** — all usage stats, limits, reminders
 | `SCHEDULE_EXACT_ALARM` | Fires medication and priority reminders right on time when granted (never `USE_EXACT_ALARM`; falls back cleanly to inexact alarms with a visible badge). |
 | `SYSTEM_ALERT_WINDOW` | Powers the optional **Curious Pause** overlay and **Floating Companion Bubble**. Never blocks access to any app. |
 | `VIBRATE` | Supports standard notification alerts for reminders. |
-| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Used only when the user taps **Allow unrestricted battery** inside **Battery & background help** on OEM phones that kill background services. |
 
 Package visibility uses a `<queries>` block scoped to `ACTION_MAIN` / `CATEGORY_LAUNCHER` only (no `QUERY_ALL_PACKAGES`).
 

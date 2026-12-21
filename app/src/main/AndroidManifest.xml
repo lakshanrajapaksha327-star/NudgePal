@@ -15,9 +15,8 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Stage 6: Overlay for Curious Pause & Floating Bubble -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- Stage 8: Reminder vibration and battery optimization exemption request (user-triggered) -->
+    <!-- Stage 8: Reminder vibration -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Play-policy friendly package visibility: launcher apps only. -->
     <queries>

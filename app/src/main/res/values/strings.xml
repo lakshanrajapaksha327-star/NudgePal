@@ -304,8 +304,8 @@
 
     <!-- Stage 8: Battery & OEM Help Screen -->
     <string name="battery_title">Battery &amp; background help</string>
-    <string name="battery_intro">Some Android phones aggressively close background apps, which can pause active monitoring or delay reminders.</string>
-    <string name="battery_request_button">Allow unrestricted battery</string>
+    <string name="battery_intro">Some Android phones aggressively close background apps, which can pause active monitoring or delay reminders. You can review NudgePal in system battery optimization settings below.</string>
+    <string name="battery_request_button">Open battery optimization settings</string>
     <string name="battery_already_ignored">Battery optimization is already off for NudgePal.</string>
     <string name="battery_oem_xiaomi">Xiaomi / Redmi / Poco: App info -&gt; Battery saver -&gt; No restrictions, and enable Autostart.</string>
     <string name="battery_oem_oppo">Oppo / Realme: App info -&gt; Battery usage -&gt; Allow background activity and auto-launch.</string>
