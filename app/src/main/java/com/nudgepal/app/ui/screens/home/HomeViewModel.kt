@@ -224,9 +224,15 @@ class HomeViewModel(
                     is UsageLoadResult.Success -> {
                         usageState.value = HomeUsageState.Loaded(result.snapshot)
                         val settings = preferencesStore.settingsFlow.first()
+                        val effectiveGoal = com.nudgepal.app.domain.taper.TaperPlanner.effectiveGoalForDate(
+                            baseGoalMinutes = settings.dailyGoalMinutes,
+                            date = java.time.LocalDate.now(),
+                            weekendLooser = settings.weekendLooser
+                        )
                         val stat = usageRepository.toDailyStatEntity(
                             snapshot = result.snapshot,
-                            dailyGoalMinutes = settings.dailyGoalMinutes
+                            dailyGoalMinutes = effectiveGoal,
+                            isFinalized = false
                         )
                         dailyStatRepository.saveDailyStat(stat)
                     }

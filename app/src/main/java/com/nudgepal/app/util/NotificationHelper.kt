@@ -23,13 +23,17 @@ class NotificationHelper(private val context: Context) {
     }
 
     fun hasNotificationPermission(): Boolean {
+        val managerEnabled = runCatching {
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }.getOrDefault(false)
+        if (!managerEnabled) return false
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
         } else {
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
+            true
         }
     }
 
@@ -62,6 +66,14 @@ class NotificationHelper(private val context: Context) {
             description = context.getString(R.string.channel_reminders_desc)
         }
 
+        val medication = NotificationChannel(
+            CHANNEL_MEDICATION,
+            context.getString(R.string.channel_medication_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.channel_medication_desc)
+        }
+
         val weekly = NotificationChannel(
             CHANNEL_WEEKLY,
             context.getString(R.string.channel_weekly_name),
@@ -74,6 +86,7 @@ class NotificationHelper(private val context: Context) {
         nm.createNotificationChannel(monitor)
         nm.createNotificationChannel(nudges)
         nm.createNotificationChannel(reminders)
+        nm.createNotificationChannel(medication)
         nm.createNotificationChannel(weekly)
     }
 
@@ -87,7 +100,11 @@ class NotificationHelper(private val context: Context) {
         if (!hasNotificationPermission()) return false
         ensureChannels()
 
-        val notifId = ((packageName.hashCode() * 31 + level) and 0x0FFF) + 10_000
+        val notifId = if (packageName == com.nudgepal.app.domain.nudge.NudgeRuntimeState.GLOBAL_DAILY_PKG) {
+            15_000 + level
+        } else {
+            ((packageName.hashCode() * 31 + level) and 0x0FFF) + 10_000
+        }
         val title = when (level) {
             1 -> context.getString(R.string.nudge_notif_title_l1)
             2 -> context.getString(R.string.nudge_notif_title_l2)
@@ -191,7 +208,8 @@ class NotificationHelper(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+        val channelId = if (isMedication) CHANNEL_MEDICATION else CHANNEL_REMINDERS
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(body)
@@ -272,6 +290,7 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_MONITOR = "nudgepal_monitor"
         const val CHANNEL_NUDGES = "nudgepal_nudges"
         const val CHANNEL_REMINDERS = "nudgepal_reminders"
+        const val CHANNEL_MEDICATION = "nudgepal_medication"
         const val CHANNEL_WEEKLY = "nudgepal_weekly"
         const val EXTRA_OPEN_TAB = "extra_open_tab"
     }

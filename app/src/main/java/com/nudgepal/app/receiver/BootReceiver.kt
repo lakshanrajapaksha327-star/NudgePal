@@ -38,10 +38,13 @@ class BootReceiver : BroadcastReceiver() {
                 if (action == Intent.ACTION_BOOT_COMPLETED) {
                     val settings = container.preferencesStore.settingsFlow.first()
                     if (settings.monitoringEnabled && container.usageRepository.hasUsageAccess()) {
-                        runCatching { MonitorService.start(context) }
+                        val started = MonitorService.start(context)
+                        if (started) {
+                            container.nudgeRuntimeState.recordMonitorHeartbeat()
+                        }
                     }
                     if (settings.bubbleEnabled) {
-                        runCatching { BubbleService.start(context) }
+                        BubbleService.start(context)
                     }
                 }
             } finally {

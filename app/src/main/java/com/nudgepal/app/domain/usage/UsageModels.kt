@@ -20,7 +20,9 @@ data class TodayUsageSnapshot(
     val pickups: Int,
     val pickupsAreScreenInteractive: Boolean,
     val apps: List<AppUsageItem>,
-    val capturedAtMillis: Long
+    val capturedAtMillis: Long,
+    val screenInteractiveDurationMillis: Long = 0L,
+    val isFinalized: Boolean = false
 ) {
     val hasData: Boolean
         get() = totalDurationMillis >= 1_000L || apps.isNotEmpty()

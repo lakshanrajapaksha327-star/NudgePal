@@ -91,6 +91,59 @@ class NudgeRuntimeState(context: Context) {
         return prefs.getInt("min_$packageName", 0)
     }
 
+    // --- Pass 1: Separate global daily goal nudge state ---
+
+    fun getGlobalLastLevelSent(nowMillis: Long = System.currentTimeMillis()): Int {
+        ensureDateReset(TimeFormatters.todayDateKey(nowMillis))
+        return prefs.getInt(KEY_GLOBAL_LEVEL, 0)
+    }
+
+    fun getGlobalLastNudgeTime(nowMillis: Long = System.currentTimeMillis()): Long {
+        ensureDateReset(TimeFormatters.todayDateKey(nowMillis))
+        return prefs.getLong(KEY_GLOBAL_NUDGE_AT, 0L)
+    }
+
+    fun recordGlobalNudgeSent(level: Int, nowMillis: Long = System.currentTimeMillis()) {
+        ensureDateReset(TimeFormatters.todayDateKey(nowMillis))
+        prefs.edit()
+            .putInt(KEY_GLOBAL_LEVEL, level)
+            .putLong(KEY_GLOBAL_NUDGE_AT, nowMillis)
+            .apply()
+    }
+
+    fun getGlobalSnoozedUntil(nowMillis: Long = System.currentTimeMillis()): Long {
+        ensureDateReset(TimeFormatters.todayDateKey(nowMillis))
+        return prefs.getLong(KEY_GLOBAL_SNOOZE, 0L)
+    }
+
+    fun setGlobalSnoozedForMinutes(minutes: Int, nowMillis: Long = System.currentTimeMillis()) {
+        ensureDateReset(TimeFormatters.todayDateKey(nowMillis))
+        prefs.edit().putLong(KEY_GLOBAL_SNOOZE, nowMillis + minutes * 60_000L).apply()
+    }
+
+    fun getGlobalExtraMinutes(nowMillis: Long = System.currentTimeMillis()): Int {
+        ensureDateReset(TimeFormatters.todayDateKey(nowMillis))
+        return prefs.getInt(KEY_GLOBAL_EXTRA, 0)
+    }
+
+    fun addGlobalExtraMinutes(minutes: Int, nowMillis: Long = System.currentTimeMillis()) {
+        ensureDateReset(TimeFormatters.todayDateKey(nowMillis))
+        val current = prefs.getInt(KEY_GLOBAL_EXTRA, 0)
+        prefs.edit().putInt(KEY_GLOBAL_EXTRA, current + minutes).apply()
+    }
+
+    // --- Pass 1: Prevent duplicate reminder notifications on alarm retry ---
+
+    fun hasReminderFired(reminderId: Long, dateKey: String, timeOfDay: String): Boolean {
+        ensureDateReset(dateKey)
+        return prefs.getBoolean("rem_fired_${reminderId}_$timeOfDay", false)
+    }
+
+    fun recordReminderFired(reminderId: Long, dateKey: String, timeOfDay: String) {
+        ensureDateReset(dateKey)
+        prefs.edit().putBoolean("rem_fired_${reminderId}_$timeOfDay", true).apply()
+    }
+
     // --- Stage 7: CompanionBrain history & Home greeting cooldown ---
 
     fun getRecentMessageIds(): List<String> {
@@ -128,10 +181,15 @@ class NudgeRuntimeState(context: Context) {
     companion object {
         private const val PREFS_NAME = "nudgepal_runtime_state"
         private const val KEY_DATE = "state_date"
+        private const val KEY_GLOBAL_LEVEL = "global_level"
+        private const val KEY_GLOBAL_NUDGE_AT = "global_nudge_at"
+        private const val KEY_GLOBAL_SNOOZE = "global_snooze_until"
+        private const val KEY_GLOBAL_EXTRA = "global_extra_min"
         private const val KEY_RECENT_MSG_IDS = "recent_msg_ids"
         private const val KEY_LAST_GREETING_AT = "last_home_greeting_at"
         private const val KEY_LAST_GREETING_TEXT = "last_home_greeting_text"
         private const val KEY_MONITOR_HEARTBEAT = "monitor_heartbeat_at"
         const val MONITOR_STALE_MS = 3L * 60L * 1000L
+        const val GLOBAL_DAILY_PKG = "__global_daily__"
     }
 }

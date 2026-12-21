@@ -285,6 +285,8 @@ private fun NudgePalNavHost(
                     onDeleteAllData = {
                         runCatching { MonitorService.stop(context) }
                         runCatching { BubbleService.stop(context) }
+                        com.nudgepal.app.domain.usage.DailyStatWorker.cancelAll(context)
+                        com.nudgepal.app.domain.taper.WeeklyTaperWorker.cancelAll(context)
                         val allReminders = appContainer.reminderRepository.getAll()
                         allReminders.forEach { appContainer.reminderScheduler.cancel(it.id) }
                         withContext(Dispatchers.IO) {
@@ -311,8 +313,18 @@ private fun NudgePalNavHost(
                     onRefresh = { homeViewModel.refreshUsage(forceRefresh = true, showIndicator = true) },
                     onGrantUsageAccess = { navController.navigate(Routes.USAGE_PERMISSION) },
                     onRestartMonitor = {
-                        MonitorService.start(context)
-                        homeViewModel.markMonitorRestarted()
+                        val started = MonitorService.start(context)
+                        if (started) {
+                            homeViewModel.markMonitorRestarted()
+                        } else if (!appContainer.usageRepository.hasUsageAccess()) {
+                            navController.navigate(Routes.USAGE_PERMISSION)
+                        } else {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.plan_monitoring_start_failed),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     },
                     onOpenBatteryHelp = { navController.navigate(Routes.BATTERY_HELP) },
                     onDismissGentleHelp = homeViewModel::dismissGentleHelp
@@ -323,6 +335,7 @@ private fun NudgePalNavHost(
                 val planState by planViewModel.uiState.collectAsStateWithLifecycle()
                 PlanScreen(
                     state = planState,
+                    hasUsageAccess = hasUsageAccess,
                     hasNotificationPermission = hasNotifPerm,
                     onLoadInstalledApps = planViewModel::loadInstalledApps,
                     onSetDailyGoal = planViewModel::setDailyGoalMinutes,
@@ -333,12 +346,14 @@ private fun NudgePalNavHost(
                     onToggleAppTaper = planViewModel::toggleAppTaper,
                     onDeleteAppLimit = planViewModel::deleteAppLimit,
                     onSetTaperPace = planViewModel::setTaperPace,
+                    onSetTaperTargetMinutes = planViewModel::setTaperTargetMinutes,
                     onSetSmartAutoTaper = planViewModel::setSmartAutoTaper,
                     onSetWeekendLooser = planViewModel::setWeekendLooser,
                     onSetTaperPaused = planViewModel::setTaperPaused,
                     onSetRecoveryMode = planViewModel::setRecoveryMode,
                     onAcceptProposal = planViewModel::acceptWeeklyProposal,
                     onDismissProposal = planViewModel::dismissWeeklyProposal,
+                    onOpenUsagePermission = { navController.navigate(Routes.USAGE_PERMISSION) },
                     onOpenOverlayPermission = { navController.navigate(Routes.OVERLAY_PERMISSION) },
                     onSeedDebug = {
                         planViewModel.seedDebugThreeWeeks {

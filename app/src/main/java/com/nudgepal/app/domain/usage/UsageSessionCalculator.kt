@@ -2,8 +2,9 @@ package com.nudgepal.app.domain.usage
 
 /**
  * Pure, JVM-testable aggregator for Android UsageEvents.
- * Uses foreground/background transitions (ACTIVITY_RESUMED/PAUSED or MOVE_TO_FOREGROUND/BACKGROUND)
- * instead of UsageStatsManager.queryUsageStats daily buckets so numbers stay close to Digital Wellbeing.
+ * Handles:
+ * - Sessions that started before [dayStartMillis] (crossing midnight) without losing their in-day slice.
+ * - Distinct tracking of foreground app usage duration vs actual device screen-interactive duration.
  */
 object UsageSessionCalculator {
 
@@ -31,7 +32,8 @@ object UsageSessionCalculator {
         val totalMinutes: Int,
         val pickups: Int,
         val pickupsAreScreenInteractive: Boolean,
-        val apps: List<AggregatedApp>
+        val apps: List<AggregatedApp>,
+        val screenInteractiveDurationMillis: Long = 0L
     )
 
     private const val MIN_MEANINGFUL_SESSION_MS = 1_000L
@@ -48,12 +50,14 @@ object UsageSessionCalculator {
                 totalMinutes = 0,
                 pickups = 0,
                 pickupsAreScreenInteractive = false,
-                apps = emptyList()
+                apps = emptyList(),
+                screenInteractiveDurationMillis = 0L
             )
         }
 
+        // Keep pre-midnight events up to nowMillis so ongoing foreground/screen sessions carry across midnight.
         val sorted = events
-            .filter { it.timestampMillis in dayStartMillis..nowMillis }
+            .filter { it.timestampMillis <= nowMillis }
             .sortedBy { it.timestampMillis }
 
         val durationByPkg = mutableMapOf<String, Long>()
@@ -61,24 +65,51 @@ object UsageSessionCalculator {
         var screenInteractiveCount = 0
         var activePkg: String? = null
         var activeStartMillis = 0L
+        var screenOn = false
+        var screenOnStartMillis = 0L
+        var totalScreenInteractiveMillis = 0L
 
         fun closeActiveSession(endMillis: Long) {
             val pkg = activePkg ?: return
-            val elapsed = (endMillis - activeStartMillis).coerceAtLeast(0L)
+            val clampedStart = maxOf(activeStartMillis, dayStartMillis)
+            val clampedEnd = minOf(endMillis, nowMillis)
+            val elapsed = (clampedEnd - clampedStart).coerceAtLeast(0L)
             if (elapsed >= MIN_MEANINGFUL_SESSION_MS && pkg !in excludedPackages) {
                 durationByPkg[pkg] = (durationByPkg[pkg] ?: 0L) + elapsed
+                // Count a midnight-carried session as at least 1 open in today's window if not yet counted.
+                if ((opensByPkg[pkg] ?: 0) == 0) {
+                    opensByPkg[pkg] = 1
+                }
             }
             activePkg = null
             activeStartMillis = 0L
         }
 
+        fun closeScreenSession(endMillis: Long) {
+            if (!screenOn) return
+            val clampedStart = maxOf(screenOnStartMillis, dayStartMillis)
+            val clampedEnd = minOf(endMillis, nowMillis)
+            val elapsed = (clampedEnd - clampedStart).coerceAtLeast(0L)
+            totalScreenInteractiveMillis += elapsed
+            screenOn = false
+            screenOnStartMillis = 0L
+        }
+
         for (event in sorted) {
+            val inDayWindow = event.timestampMillis >= dayStartMillis
             when (event.kind) {
                 RawEventKind.SCREEN_INTERACTIVE -> {
-                    screenInteractiveCount++
+                    if (inDayWindow) {
+                        screenInteractiveCount++
+                    }
+                    if (!screenOn) {
+                        screenOn = true
+                        screenOnStartMillis = event.timestampMillis
+                    }
                 }
                 RawEventKind.SCREEN_NON_INTERACTIVE -> {
                     closeActiveSession(event.timestampMillis)
+                    closeScreenSession(event.timestampMillis)
                 }
                 RawEventKind.MOVE_TO_FOREGROUND -> {
                     val pkg = event.packageName?.takeIf { it.isNotBlank() } ?: continue
@@ -95,7 +126,9 @@ object UsageSessionCalculator {
                     } else {
                         activePkg = pkg
                         activeStartMillis = event.timestampMillis
-                        opensByPkg[pkg] = (opensByPkg[pkg] ?: 0) + 1
+                        if (inDayWindow) {
+                            opensByPkg[pkg] = (opensByPkg[pkg] ?: 0) + 1
+                        }
                     }
                 }
                 RawEventKind.MOVE_TO_BACKGROUND -> {
@@ -107,9 +140,12 @@ object UsageSessionCalculator {
             }
         }
 
-        // If an app is still open at query time, count up to nowMillis.
+        // If an app or screen is still active at query end (nowMillis), count up to nowMillis.
         if (activePkg != null) {
             closeActiveSession(nowMillis)
+        }
+        if (screenOn) {
+            closeScreenSession(nowMillis)
         }
 
         val apps = durationByPkg.entries
@@ -132,7 +168,8 @@ object UsageSessionCalculator {
             totalMinutes = (totalMillis / 60_000L).toInt(),
             pickups = pickups,
             pickupsAreScreenInteractive = useScreenInteractive,
-            apps = apps
+            apps = apps,
+            screenInteractiveDurationMillis = totalScreenInteractiveMillis
         )
     }
 }

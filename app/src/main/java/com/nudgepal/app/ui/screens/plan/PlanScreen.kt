@@ -89,6 +89,7 @@ import com.nudgepal.app.util.TimeFormatters
 @Composable
 fun PlanScreen(
     state: PlanUiState,
+    hasUsageAccess: Boolean = true,
     hasNotificationPermission: Boolean,
     onLoadInstalledApps: () -> Unit,
     onSetDailyGoal: (Int) -> Unit,
@@ -99,12 +100,14 @@ fun PlanScreen(
     onToggleAppTaper: (AppLimit, Boolean) -> Unit,
     onDeleteAppLimit: (String) -> Unit,
     onSetTaperPace: (TaperPace) -> Unit,
+    onSetTaperTargetMinutes: (Int) -> Unit = {},
     onSetSmartAutoTaper: (Boolean) -> Unit,
     onSetWeekendLooser: (Boolean) -> Unit,
     onSetTaperPaused: (Boolean) -> Unit,
     onSetRecoveryMode: (NudgeIntensity) -> Unit,
     onAcceptProposal: () -> Unit,
     onDismissProposal: () -> Unit,
+    onOpenUsagePermission: () -> Unit = {},
     onOpenOverlayPermission: () -> Unit,
     onSeedDebug: () -> Unit,
     modifier: Modifier = Modifier
@@ -115,11 +118,33 @@ fun PlanScreen(
     var editingInitialMin by remember { mutableFloatStateOf(45f) }
     var showNotifDialog by remember { mutableStateOf(false) }
 
+    fun startMonitoringIfPossible() {
+        if (!hasUsageAccess) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.plan_monitoring_needs_usage),
+                Toast.LENGTH_LONG
+            ).show()
+            onOpenUsagePermission()
+            return
+        }
+        val started = MonitorService.start(context)
+        if (started) {
+            onSetMonitoringEnabled(true)
+        } else {
+            onSetMonitoringEnabled(false)
+            Toast.makeText(
+                context,
+                context.getString(R.string.plan_monitoring_start_failed),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     val notifLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        onSetMonitoringEnabled(true)
-        MonitorService.start(context)
+        startMonitoringIfPossible()
         if (!granted) {
             Toast.makeText(
                 context,
@@ -130,11 +155,19 @@ fun PlanScreen(
     }
 
     fun enableMonitoringWithPermissionCheck() {
+        if (!hasUsageAccess) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.plan_monitoring_needs_usage),
+                Toast.LENGTH_LONG
+            ).show()
+            onOpenUsagePermission()
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
             showNotifDialog = true
         } else {
-            onSetMonitoringEnabled(true)
-            MonitorService.start(context)
+            startMonitoringIfPossible()
         }
     }
 
@@ -284,9 +317,16 @@ fun PlanScreen(
                     } else {
                         Spacer(modifier = Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val today = java.time.LocalDate.now()
                             state.appLimits.forEach { limit ->
+                                val activeGoal = com.nudgepal.app.domain.taper.TaperPlanner.effectiveAppGoalMinutes(
+                                    limit = limit,
+                                    date = today,
+                                    weekendLooser = state.settings.weekendLooser
+                                )
                                 AppLimitItemRow(
                                     limit = limit,
+                                    activeGoalMinutes = activeGoal,
                                     onEdit = {
                                         editingApp = limit.packageName to limit.appName
                                         editingInitialMin = limit.dailyLimitMin.toFloat()
@@ -463,6 +503,39 @@ fun PlanScreen(
                         onCheckedChange = onSetTaperPaused
                     )
                     HorizontalDivider(color = NudgeColors.GlassBorder, modifier = Modifier.padding(vertical = 10.dp))
+                    var targetSlider by remember(state.settings.taperTargetMinutes) {
+                        mutableFloatStateOf(state.settings.taperTargetMinutes.toFloat())
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.plan_taper_target_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NudgeColors.TextPrimary
+                        )
+                        Text(
+                            text = TimeFormatters.formatDurationMinutes(targetSlider.toInt()),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = NudgeColors.SuccessTeal
+                        )
+                    }
+                    Slider(
+                        value = targetSlider,
+                        onValueChange = { targetSlider = it },
+                        onValueChangeFinished = { onSetTaperTargetMinutes(targetSlider.toInt()) },
+                        valueRange = 15f..360f,
+                        steps = 22,
+                        colors = SliderDefaults.colors(
+                            thumbColor = NudgeColors.SuccessTeal,
+                            activeTrackColor = NudgeColors.SuccessTeal,
+                            inactiveTrackColor = NudgeColors.TrackFill
+                        ),
+                        modifier = Modifier.testTag("plan_taper_target_slider")
+                    )
+                    HorizontalDivider(color = NudgeColors.GlassBorder, modifier = Modifier.padding(vertical = 8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -551,8 +624,7 @@ fun PlanScreen(
                 TextButton(
                     onClick = {
                         showNotifDialog = false
-                        onSetMonitoringEnabled(true)
-                        MonitorService.start(context)
+                        startMonitoringIfPossible()
                     }
                 ) {
                     Text(stringResource(R.string.action_not_now), color = NudgeColors.TextSecondary)
@@ -674,6 +746,7 @@ private fun SwitchRow(
 @Composable
 private fun AppLimitItemRow(
     limit: AppLimit,
+    activeGoalMinutes: Int,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onTogglePause: (Boolean) -> Unit,
@@ -702,9 +775,9 @@ private fun AppLimitItemRow(
                 )
                 Text(
                     text = stringResource(
-                        R.string.plan_app_limit_row,
+                        R.string.plan_app_limit_row_active,
                         TimeFormatters.formatDurationMinutes(limit.dailyLimitMin),
-                        TimeFormatters.formatDurationMinutes(limit.currentGoalMin)
+                        TimeFormatters.formatDurationMinutes(activeGoalMinutes)
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = NudgeColors.AccentLight

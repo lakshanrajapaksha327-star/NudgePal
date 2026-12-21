@@ -337,11 +337,16 @@ fun ProfileScreen(
                         Switch(
                             checked = state.settings.bubbleEnabled,
                             onCheckedChange = { enable ->
-                                if (enable && !Settings.canDrawOverlays(context)) {
-                                    onOpenOverlayPermission()
+                                if (enable) {
+                                    if (!Settings.canDrawOverlays(context)) {
+                                        onOpenOverlayPermission()
+                                    } else {
+                                        val started = BubbleService.start(context)
+                                        onSetBubbleEnabled(started)
+                                    }
                                 } else {
-                                    onSetBubbleEnabled(enable)
-                                    if (enable) BubbleService.start(context) else BubbleService.stop(context)
+                                    onSetBubbleEnabled(false)
+                                    BubbleService.stop(context)
                                 }
                             },
                             colors = SwitchDefaults.colors(
@@ -374,8 +379,31 @@ fun ProfileScreen(
                         Switch(
                             checked = state.settings.monitoringEnabled,
                             onCheckedChange = { enable ->
-                                onSetMonitoringEnabled(enable)
-                                if (enable) MonitorService.start(context) else MonitorService.stop(context)
+                                if (enable) {
+                                    if (!hasUsageAccess) {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            context.getString(R.string.plan_monitoring_needs_usage),
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                        onOpenUsagePermission()
+                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                                        showNotifDialog = true
+                                    } else {
+                                        val started = MonitorService.start(context)
+                                        onSetMonitoringEnabled(started)
+                                        if (!started) {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(R.string.plan_monitoring_start_failed),
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                } else {
+                                    onSetMonitoringEnabled(false)
+                                    MonitorService.stop(context)
+                                }
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = NudgeColors.OnAccentDark,

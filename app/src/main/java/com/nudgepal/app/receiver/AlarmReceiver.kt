@@ -30,23 +30,55 @@ class AlarmReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                val todayKey = TimeFormatters.todayDateKey()
                 when (action) {
                     ACTION_DONE -> {
                         if (notifId > 0) container.notificationHelper.cancel(notifId)
-                        container.reminderRepository.markCompleted(
-                            id = reminderId,
-                            dateKey = TimeFormatters.todayDateKey()
-                        )
+                        container.reminderRepository.markCompleted(id = reminderId, dateKey = todayKey)
+                        container.reminderScheduler.cancel(reminderId)
+                        val reminder = container.reminderRepository.getById(reminderId)
+                        if (reminder != null) {
+                            if (reminder.oneTimeDate.isNullOrBlank()) {
+                                if (reminder.enabled) {
+                                    container.reminderScheduler.schedule(
+                                        reminder.copy(lastCompletedDate = todayKey),
+                                        skipToday = true
+                                    )
+                                }
+                            } else {
+                                container.reminderRepository.setEnabled(reminder.id, false)
+                            }
+                        }
                     }
 
                     ACTION_SNOOZE_10M -> {
                         if (notifId > 0) container.notificationHelper.cancel(notifId)
-                        container.reminderScheduler.snoozeTenMinutes(reminderId)
+                        val reminder = container.reminderRepository.getById(reminderId)
+                        val exact = reminder != null && com.nudgepal.app.domain.reminder.ReminderScheduler.requiresExactTiming(reminder)
+                        container.reminderScheduler.snoozeTenMinutes(reminderId, useExactIfAllowed = exact)
                     }
 
                     ACTION_FIRE -> {
                         val reminder = container.reminderRepository.getById(reminderId) ?: return@launch
                         if (!reminder.enabled) return@launch
+
+                        // Skip firing if already completed today; advance repeating reminders to next occurrence.
+                        if (reminder.lastCompletedDate == todayKey) {
+                            if (reminder.oneTimeDate.isNullOrBlank()) {
+                                container.reminderScheduler.schedule(reminder, skipToday = true)
+                            } else {
+                                container.reminderRepository.setEnabled(reminder.id, false)
+                            }
+                            return@launch
+                        }
+
+                        // Guard against duplicate alarm retries for the same reminder/day/time.
+                        if (container.nudgeRuntimeState.hasReminderFired(reminder.id, todayKey, reminder.timeOfDay)) {
+                            if (reminder.oneTimeDate.isNullOrBlank()) {
+                                container.reminderScheduler.schedule(reminder, skipToday = true)
+                            }
+                            return@launch
+                        }
 
                         val type = ReminderType.fromKey(reminder.type)
                         val isMedication = type == ReminderType.MEDICATION
@@ -64,17 +96,22 @@ class AlarmReceiver : BroadcastReceiver() {
                             else -> context.getString(CompanionMessages.reminderTypeLabelRes(type))
                         }
 
-                        container.notificationHelper.showReminderNotification(
+                        val posted = container.notificationHelper.showReminderNotification(
                             reminderId = reminder.id,
                             title = title,
                             body = body,
                             isMedication = isMedication
                         )
 
-                        // Reschedule repeating reminders for next occurrence; disable completed one-time.
+                        if (posted) {
+                            container.nudgeRuntimeState.recordReminderFired(reminder.id, todayKey, reminder.timeOfDay)
+                        }
+
+                        // Reschedule repeating reminders for next occurrence.
+                        // Never disable a one-time reminder if notification delivery failed.
                         if (reminder.oneTimeDate.isNullOrBlank()) {
-                            container.reminderScheduler.schedule(reminder)
-                        } else {
+                            container.reminderScheduler.schedule(reminder, skipToday = true)
+                        } else if (posted) {
                             container.reminderRepository.setEnabled(reminder.id, false)
                         }
                     }

@@ -29,6 +29,7 @@ class WeeklyTaperWorker(
         val app = applicationContext as? NudgePalApplication ?: return Result.success()
         val container = app.appContainer
         val settings = container.preferencesStore.settingsFlow.first()
+        if (!settings.onboardingDone) return Result.success()
         val stats = container.dailyStatRepository.getRecentStats(60)
         val todayKey = TimeFormatters.todayDateKey()
 
@@ -68,7 +69,7 @@ class WeeklyTaperWorker(
     }
 
     companion object {
-        private const val UNIQUE_WORK_NAME = "nudgepal_weekly_taper_report"
+        const val UNIQUE_WORK_NAME = "nudgepal_weekly_taper_report"
 
         fun schedule(context: Context) {
             // Safe in Robolectric where WorkManager may not be initialized.
@@ -82,6 +83,11 @@ class WeeklyTaperWorker(
                 ExistingPeriodicWorkPolicy.KEEP,
                 request
             )
+        }
+
+        fun cancelAll(context: Context) {
+            val wm = runCatching { WorkManager.getInstance(context.applicationContext) }.getOrNull() ?: return
+            wm.cancelUniqueWork(UNIQUE_WORK_NAME)
         }
 
         private fun computeDelayUntilNextSundayEvening(): Duration {

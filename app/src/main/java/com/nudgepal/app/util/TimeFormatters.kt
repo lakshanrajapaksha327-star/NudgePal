@@ -45,11 +45,21 @@ object TimeFormatters {
         return h to m
     }
 
+    fun dateKey(date: LocalDate): String = date.format(dateKeyFormatter)
+
     fun todayDateKey(nowMillis: Long = System.currentTimeMillis(), zoneId: ZoneId = ZoneId.systemDefault()): String {
         return Instant.ofEpochMilli(nowMillis)
             .atZone(zoneId)
             .toLocalDate()
             .format(dateKeyFormatter)
+    }
+
+    fun startOfDayMillis(date: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Long {
+        return date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+    }
+
+    fun endOfDayMillis(date: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Long {
+        return date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
     }
 
     fun startOfLocalDayMillis(

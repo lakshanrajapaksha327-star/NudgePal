@@ -15,6 +15,9 @@ interface NudgeLogDao {
     @Query("UPDATE nudge_logs SET userResponse = :response WHERE id = :id")
     suspend fun updateResponse(id: Long, response: String)
 
+    @Query("DELETE FROM nudge_logs WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query("SELECT * FROM nudge_logs WHERE timestamp >= :sinceMillis ORDER BY timestamp DESC")
     suspend fun getSince(sinceMillis: Long): List<NudgeLog>
 

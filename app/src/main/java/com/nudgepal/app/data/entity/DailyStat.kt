@@ -10,5 +10,7 @@ data class DailyStat(
     val totalMin: Int,
     val pickups: Int,
     val perAppJson: String,
-    val goalMet: Boolean
+    val goalMet: Boolean,
+    val isFinalized: Boolean = true,
+    val screenInteractiveMillis: Long = 0L
 )

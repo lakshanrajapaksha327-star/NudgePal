@@ -59,23 +59,81 @@ class UsageRepository(
         }
 
         val now = System.currentTimeMillis()
+        val today = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val todayKey = TimeFormatters.dateKey(today)
         if (!forceRefresh) {
             synchronized(cacheLock) {
                 val cached = cachedSnapshot
                 if (cached != null && (now - cachedAtMillis) < CACHE_TTL_MILLIS &&
-                    cached.dateKey == TimeFormatters.todayDateKey(now)
+                    cached.dateKey == todayKey
                 ) {
                     return@withContext if (cached.hasData) UsageLoadResult.Success(cached) else UsageLoadResult.NoDataYet
                 }
             }
         }
 
-        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-            ?: return@withContext UsageLoadResult.Error("Usage service unavailable on this device.")
+        val dayStart = TimeFormatters.startOfDayMillis(today)
+        val result = queryUsageForWindow(
+            dateKey = todayKey,
+            dayStart = dayStart,
+            windowEnd = now,
+            isFinalized = false
+        )
+        if (result is UsageLoadResult.Success) {
+            synchronized(cacheLock) {
+                cachedSnapshot = result.snapshot
+                cachedAtMillis = now
+            }
+        } else if (result is UsageLoadResult.NoDataYet) {
+            synchronized(cacheLock) {
+                cachedSnapshot = TodayUsageSnapshot(
+                    dateKey = todayKey,
+                    totalMinutes = 0,
+                    totalDurationMillis = 0L,
+                    pickups = 0,
+                    pickupsAreScreenInteractive = false,
+                    apps = emptyList(),
+                    capturedAtMillis = now,
+                    screenInteractiveDurationMillis = 0L,
+                    isFinalized = false
+                )
+                cachedAtMillis = now
+            }
+        }
+        result
+    }
 
-        val dayStart = TimeFormatters.startOfLocalDayMillis(now)
+    suspend fun getUsageForDate(
+        date: java.time.LocalDate,
+        isFinalized: Boolean
+    ): UsageLoadResult = withContext(Dispatchers.IO) {
+        if (!hasUsageAccess()) return@withContext UsageLoadResult.PermissionDenied
+        val dayStart = TimeFormatters.startOfDayMillis(date)
+        val dayEnd = TimeFormatters.endOfDayMillis(date)
+        val now = System.currentTimeMillis()
+        val windowEnd = minOf(dayEnd, now)
+        if (windowEnd <= dayStart) return@withContext UsageLoadResult.NoDataYet
+        queryUsageForWindow(
+            dateKey = TimeFormatters.dateKey(date),
+            dayStart = dayStart,
+            windowEnd = windowEnd,
+            isFinalized = isFinalized
+        )
+    }
+
+    private fun queryUsageForWindow(
+        dateKey: String,
+        dayStart: Long,
+        windowEnd: Long,
+        isFinalized: Boolean
+    ): UsageLoadResult {
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return UsageLoadResult.Error("Usage service unavailable on this device.")
+
+        // Query a 2-hour buffer before midnight so sessions crossing midnight are clamped accurately.
+        val queryStart = (dayStart - MIDNIGHT_LOOKBACK_MS).coerceAtLeast(0L)
         val rawEvents = try {
-            val usageEvents = usm.queryEvents(dayStart, now)
+            val usageEvents = usm.queryEvents(queryStart, windowEnd)
             val buffer = mutableListOf<UsageSessionCalculator.RawUsageEvent>()
             val event = UsageEvents.Event()
             while (usageEvents.hasNextEvent()) {
@@ -91,16 +149,16 @@ class UsageRepository(
             }
             buffer
         } catch (e: SecurityException) {
-            return@withContext UsageLoadResult.PermissionDenied
+            return UsageLoadResult.PermissionDenied
         } catch (e: Exception) {
-            return@withContext UsageLoadResult.Error(e.localizedMessage ?: "Unable to read usage events.")
+            return UsageLoadResult.Error(e.localizedMessage ?: "Unable to read usage events.")
         }
 
         val excluded = buildExcludedPackages()
         val aggregated = UsageSessionCalculator.aggregate(
             events = rawEvents,
             dayStartMillis = dayStart,
-            nowMillis = now,
+            nowMillis = windowEnd,
             excludedPackages = excluded
         )
 
@@ -117,24 +175,25 @@ class UsageRepository(
         }
 
         val snapshot = TodayUsageSnapshot(
-            dateKey = TimeFormatters.todayDateKey(now),
+            dateKey = dateKey,
             totalMinutes = aggregated.totalMinutes,
             totalDurationMillis = aggregated.totalDurationMillis,
             pickups = aggregated.pickups,
             pickupsAreScreenInteractive = aggregated.pickupsAreScreenInteractive,
             apps = resolvedApps,
-            capturedAtMillis = now
+            capturedAtMillis = windowEnd,
+            screenInteractiveDurationMillis = aggregated.screenInteractiveDurationMillis,
+            isFinalized = isFinalized
         )
 
-        synchronized(cacheLock) {
-            cachedSnapshot = snapshot
-            cachedAtMillis = now
-        }
-
-        if (snapshot.hasData) UsageLoadResult.Success(snapshot) else UsageLoadResult.NoDataYet
+        return if (snapshot.hasData) UsageLoadResult.Success(snapshot) else UsageLoadResult.NoDataYet
     }
 
-    fun toDailyStatEntity(snapshot: TodayUsageSnapshot, dailyGoalMinutes: Int): DailyStat {
+    fun toDailyStatEntity(
+        snapshot: TodayUsageSnapshot,
+        dailyGoalMinutes: Int,
+        isFinalized: Boolean = snapshot.isFinalized
+    ): DailyStat {
         val array = JSONArray()
         snapshot.apps.forEach { app ->
             array.put(
@@ -151,7 +210,9 @@ class UsageRepository(
             totalMin = snapshot.totalMinutes,
             pickups = snapshot.pickups,
             perAppJson = array.toString(),
-            goalMet = snapshot.totalMinutes <= dailyGoalMinutes
+            goalMet = snapshot.totalMinutes <= dailyGoalMinutes,
+            isFinalized = isFinalized,
+            screenInteractiveMillis = snapshot.screenInteractiveDurationMillis
         )
     }
 
@@ -257,5 +318,6 @@ class UsageRepository(
 
     companion object {
         const val CACHE_TTL_MILLIS = 30_000L
+        const val MIDNIGHT_LOOKBACK_MS = 2L * 60L * 60L * 1000L
     }
 }

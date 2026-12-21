@@ -46,16 +46,22 @@ class ReminderScheduler(private val context: Context) {
 
     /**
      * Returns true if scheduled with exact timing, false if scheduled with inexact fallback or skipped.
+     * Exact alarms are reserved strictly for priority or medication reminders.
      */
-    fun schedule(reminder: Reminder): Boolean {
+    fun schedule(reminder: Reminder, skipToday: Boolean = false): Boolean {
         val am = alarmManager ?: return false
         cancel(reminder.id)
         if (!reminder.enabled) return false
 
-        val triggerMillis = computeNextTriggerMillis(reminder, ZonedDateTime.now()) ?: return false
+        val triggerMillis = computeNextTriggerMillis(
+            reminder = reminder,
+            now = ZonedDateTime.now(),
+            skipToday = skipToday
+        ) ?: return false
         val pending = pendingIntentFor(reminder.id)
 
-        return if (canScheduleExactAlarms()) {
+        val wantsExact = requiresExactTiming(reminder)
+        return if (wantsExact && canScheduleExactAlarms()) {
             runCatching {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
                 true
@@ -69,11 +75,12 @@ class ReminderScheduler(private val context: Context) {
         }
     }
 
-    fun snoozeTenMinutes(reminderId: Long) {
+    fun snoozeTenMinutes(reminderId: Long, useExactIfAllowed: Boolean = false) {
         val am = alarmManager ?: return
         val triggerMillis = System.currentTimeMillis() + 10L * 60L * 1000L
         val pending = pendingIntentFor(reminderId, requestCodeOffset = 50_000)
-        if (canScheduleExactAlarms()) {
+        am.cancel(pending)
+        if (useExactIfAllowed && canScheduleExactAlarms()) {
             runCatching {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
             }.onFailure {
@@ -105,22 +112,33 @@ class ReminderScheduler(private val context: Context) {
     }
 
     companion object {
+        fun requiresExactTiming(reminder: Reminder): Boolean {
+            return reminder.priority || reminder.type == com.nudgepal.app.domain.companion.ReminderType.MEDICATION.key
+        }
+
         /**
          * Pure-Kotlin next-trigger calculator supporting one-time YYYY-MM-DD dates
          * and repeating weekday bitmasks (bit 0 = Monday .. bit 6 = Sunday).
+         * When [skipToday] is true, today's occurrence is skipped (used after early completion).
          */
-        fun computeNextTriggerMillis(reminder: Reminder, now: ZonedDateTime): Long? {
+        fun computeNextTriggerMillis(
+            reminder: Reminder,
+            now: ZonedDateTime,
+            skipToday: Boolean = false
+        ): Long? {
             val (hour, minute) = TimeFormatters.parseHourMinute(reminder.timeOfDay, 9, 0)
 
             val oneTime = reminder.oneTimeDate?.takeIf { it.isNotBlank() }
                 ?.let { TimeFormatters.localDateFromKey(it) }
             if (oneTime != null) {
+                if (skipToday && oneTime == now.toLocalDate()) return null
                 val target = oneTime.atTime(hour, minute).atZone(now.zone)
                 return if (target.isAfter(now)) target.toInstant().toEpochMilli() else null
             }
 
             val mask = if (reminder.repeatDays == 0) Reminder.ALL_DAYS_MASK else reminder.repeatDays
-            for (dayOffset in 0..7) {
+            val startOffset = if (skipToday) 1 else 0
+            for (dayOffset in startOffset..7) {
                 val candidateDate = now.toLocalDate().plusDays(dayOffset.toLong())
                 val bit = dayBitFor(candidateDate.dayOfWeek)
                 if ((mask and bit) == 0) continue

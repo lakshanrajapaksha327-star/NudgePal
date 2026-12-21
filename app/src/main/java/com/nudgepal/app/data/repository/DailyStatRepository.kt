@@ -62,7 +62,8 @@ class DailyStatRepository(
                     totalMin = mins,
                     pickups = 28 + (index % 14),
                     perAppJson = "[]",
-                    goalMet = mins <= goalForWeek
+                    goalMet = mins <= goalForWeek,
+                    isFinalized = daysAgo > 0
                 )
             )
         }
@@ -72,11 +73,13 @@ class DailyStatRepository(
         private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
 
         /**
-         * Counts consecutive days under goal ending at the most recent recorded day.
+         * Counts consecutive finalized days under goal ending at the most recent finalized day.
+         * Incomplete days and missing calendar dates never count as wins.
          */
         fun computeGoalStreak(stats: List<DailyStat>): Int {
-            if (stats.isEmpty()) return 0
-            val byDate = stats.associateBy { it.date }
+            val finalized = stats.filter { it.isFinalized }
+            if (finalized.isEmpty()) return 0
+            val byDate = finalized.associateBy { it.date }
             val sortedDates = byDate.keys.mapNotNull { TimeFormatters.localDateFromKey(it) }.sortedDescending()
             val latest = sortedDates.firstOrNull() ?: return 0
 
@@ -92,20 +95,22 @@ class DailyStatRepository(
         }
 
         /**
-         * Computes non-shaming streak & consistency stats: never displays a resetting-to-zero failure.
+         * Computes non-shaming streak & consistency stats from finalized days only.
+         * Missing dates and incomplete days never count as wins.
          */
         fun computeConsistencySummary(
             stats: List<DailyStat>,
             today: LocalDate = LocalDate.now()
         ): ConsistencySummary {
-            if (stats.isEmpty()) return ConsistencySummary()
-            val streak = computeGoalStreak(stats)
+            val finalized = stats.filter { it.isFinalized }
+            if (finalized.isEmpty()) return ConsistencySummary()
+            val streak = computeGoalStreak(finalized)
             val weekFields = WeekFields.ISO
 
             val byIsoWeek = mutableMapOf<Pair<Int, Int>, Int>()
             var monthCount = 0
 
-            stats.forEach { stat ->
+            finalized.forEach { stat ->
                 if (!stat.goalMet) return@forEach
                 val date = TimeFormatters.localDateFromKey(stat.date) ?: return@forEach
                 val weekKey = date.get(weekFields.weekBasedYear()) to date.get(weekFields.weekOfWeekBasedYear())

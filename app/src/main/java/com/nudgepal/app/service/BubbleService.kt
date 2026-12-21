@@ -159,7 +159,14 @@ class BubbleService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedState
 
         val app = application as NudgePalApplication
         app.appContainer.notificationHelper.ensureChannels()
-        startForegroundSafely(buildNotification())
+        val started = runCatching {
+            startForegroundSafely(buildNotification())
+            true
+        }.getOrDefault(false)
+        if (!started) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
@@ -380,9 +387,17 @@ class BubbleService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedState
     private fun refreshData(app: NudgePalApplication) {
         serviceScope.launch {
             while (true) {
+                if (!Settings.canDrawOverlays(this@BubbleService)) {
+                    stopSelfAndDisable()
+                    break
+                }
                 runCatching {
                     val settings = app.appContainer.preferencesStore.settingsFlow.first()
-                    goalMinutes = settings.dailyGoalMinutes
+                    goalMinutes = com.nudgepal.app.domain.taper.TaperPlanner.effectiveGoalForDate(
+                        baseGoalMinutes = settings.dailyGoalMinutes,
+                        date = java.time.LocalDate.now(),
+                        weekendLooser = settings.weekendLooser
+                    )
                     val usage = app.appContainer.usageRepository.getTodayUsage(forceRefresh = false)
                     val snapshot = (usage as? UsageLoadResult.Success)?.snapshot
                     usedMinutes = snapshot?.totalMinutes ?: 0
@@ -425,13 +440,16 @@ class BubbleService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedState
         private const val BUBBLE_SIZE_DP = 56
         private const val ACTION_STOP = "com.nudgepal.app.action.STOP_BUBBLE"
 
-        fun start(context: Context) {
-            if (!Settings.canDrawOverlays(context)) return
-            ContextCompat.startForegroundService(context, Intent(context, BubbleService::class.java))
+        fun start(context: Context): Boolean {
+            if (!Settings.canDrawOverlays(context)) return false
+            return runCatching {
+                ContextCompat.startForegroundService(context, Intent(context, BubbleService::class.java))
+                true
+            }.getOrDefault(false)
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, BubbleService::class.java))
+            runCatching { context.stopService(Intent(context, BubbleService::class.java)) }
         }
     }
 }

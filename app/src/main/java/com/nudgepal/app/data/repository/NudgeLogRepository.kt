@@ -15,6 +15,10 @@ class NudgeLogRepository(
         nudgeLogDao.updateResponse(id, response)
     }
 
+    suspend fun deleteById(id: Long) {
+        nudgeLogDao.deleteById(id)
+    }
+
     suspend fun getSince(sinceMillis: Long): List<NudgeLog> = nudgeLogDao.getSince(sinceMillis)
 
     suspend fun getRecent(limit: Int = 100): List<NudgeLog> = nudgeLogDao.getRecent(limit)

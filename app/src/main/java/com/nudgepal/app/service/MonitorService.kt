@@ -82,8 +82,20 @@ class MonitorService : Service() {
         }
 
         val app = application as NudgePalApplication
+        if (!app.appContainer.usageRepository.hasUsageAccess()) {
+            stopMonitoringAndSelf()
+            return START_NOT_STICKY
+        }
+
         app.appContainer.notificationHelper.ensureChannels()
-        startForegroundSafely(buildNotification())
+        val started = runCatching {
+            startForegroundSafely(buildNotification())
+            true
+        }.getOrDefault(false)
+        if (!started) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         if (monitorJob?.isActive != true) {
             lastEventTimeMillis = System.currentTimeMillis() - 10_000L
@@ -133,7 +145,10 @@ class MonitorService : Service() {
             while (isActive) {
                 delay(POLL_INTERVAL_MS)
                 if (!isScreenInteractive) continue
-                if (!container.usageRepository.hasUsageAccess()) continue
+                if (!container.usageRepository.hasUsageAccess()) {
+                    stopMonitoringAndSelf()
+                    break
+                }
 
                 runCatching {
                     tickOnce(container)
@@ -145,60 +160,18 @@ class MonitorService : Service() {
     private suspend fun tickOnce(container: com.nudgepal.app.AppContainer) {
         val now = System.currentTimeMillis()
         container.nudgeRuntimeState.recordMonitorHeartbeat(now)
-        val todayKey = TimeFormatters.todayDateKey(now)
+        val today = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val todayKey = TimeFormatters.dateKey(today)
         if (inMemoryDateKey != todayKey) {
             inMemoryMinutes.clear()
             inMemoryDateKey = todayKey
         }
-
-        val limits = container.appLimitRepository.getAll()
-        if (limits.isEmpty()) return
-        val limitsByPkg = limits.associateBy { it.packageName }
-
-        // Incremental UsageEvents read to catch newly foregrounded apps cleanly.
-        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
-        val queryStart = lastEventTimeMillis.coerceAtLeast(now - 60_000L)
-        var newlyOpenedPkg: String? = null
-        val events = usm.queryEvents(queryStart, now)
-        val ev = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(ev)
-            if (ev.timeStamp > lastEventTimeMillis) lastEventTimeMillis = ev.timeStamp
-            val isResumed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED
-            } else {
-                @Suppress("DEPRECATION")
-                ev.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
-            }
-            if (isResumed && ev.packageName != null) {
-                if (ev.packageName != currentForegroundPkg) {
-                    currentForegroundPkg = ev.packageName
-                    newlyOpenedPkg = ev.packageName
-                }
-            }
-        }
-
-        val activePkg = currentForegroundPkg ?: return
-        if (activePkg == packageName) return
-        val limit = limitsByPkg[activePkg] ?: return
-
-        // Update cached daily minutes from UsageRepository snapshot (cached 30s internally).
-        val snapshotResult = container.usageRepository.getTodayUsage(forceRefresh = false)
-        val appMinutes = when (snapshotResult) {
-            is com.nudgepal.app.domain.usage.UsageLoadResult.Success -> {
-                snapshotResult.snapshot.apps.firstOrNull { it.packageName == activePkg }?.usedMinutes ?: 0
-            }
-            else -> inMemoryMinutes[activePkg] ?: 0
-        }
-        inMemoryMinutes[activePkg] = appMinutes
-        container.nudgeRuntimeState.updateTodayAppMinutes(activePkg, appMinutes, now)
 
         val settings = container.preferencesStore.settingsFlow.first()
         val recentLogs = container.nudgeLogRepository.getRecent(60)
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val isInCall = audioManager?.mode == AudioManager.MODE_IN_CALL ||
             audioManager?.mode == AudioManager.MODE_IN_COMMUNICATION
-
         val govInput = GovernorInput(
             nowMillis = now,
             todayDateKey = todayKey,
@@ -213,80 +186,200 @@ class MonitorService : Service() {
             recentLogs = recentLogs.filter { it.timestamp >= TimeFormatters.startOfLocalDayMillis(now) }
         )
 
-        // Optional Curious Pause on fresh app open (10s per-app cooldown, respects governor/quiet hours).
-        val canDraw = Settings.canDrawOverlays(this)
-        val lastPauseAt = container.nudgeRuntimeState.getLastPauseShownAt(activePkg)
-        val snoozedUntil = container.nudgeRuntimeState.getSnoozedUntil(activePkg, now)
-        if (newlyOpenedPkg == activePkg &&
-            limit.pauseEnabled &&
-            canDraw &&
-            snoozedUntil <= now &&
-            (now - lastPauseAt) >= PAUSE_COOLDOWN_MS &&
-            NudgeGovernor.evaluate(govInput) == GovernorBlockReason.ALLOWED
-        ) {
-            container.nudgeRuntimeState.recordPauseShown(activePkg, now)
-            val pauseIntent = Intent(this, CuriousPauseActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(CuriousPauseActivity.EXTRA_PACKAGE_NAME, activePkg)
-                putExtra(CuriousPauseActivity.EXTRA_APP_NAME, limit.appName)
-                putExtra(CuriousPauseActivity.EXTRA_USED_MINUTES, appMinutes)
-                putExtra(CuriousPauseActivity.EXTRA_IS_SCROLLING, appMinutes >= 5)
+        val snapshotResult = container.usageRepository.getTodayUsage(forceRefresh = false)
+        val todaySnapshot = (snapshotResult as? com.nudgepal.app.domain.usage.UsageLoadResult.Success)?.snapshot
+
+        val limits = container.appLimitRepository.getAll()
+        val limitsByPkg = limits.associateBy { it.packageName }
+
+        // Incremental UsageEvents read to catch newly foregrounded apps cleanly.
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+        var newlyOpenedPkg: String? = null
+        if (usm != null && limitsByPkg.isNotEmpty()) {
+            val queryStart = lastEventTimeMillis.coerceAtLeast(now - 60_000L)
+            val events = usm.queryEvents(queryStart, now)
+            val ev = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(ev)
+                if (ev.timeStamp > lastEventTimeMillis) lastEventTimeMillis = ev.timeStamp
+                val isResumed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED
+                } else {
+                    @Suppress("DEPRECATION")
+                    ev.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                }
+                if (isResumed && ev.packageName != null && ev.packageName != currentForegroundPkg) {
+                    currentForegroundPkg = ev.packageName
+                    newlyOpenedPkg = ev.packageName
+                }
             }
-            startActivity(pauseIntent)
-            return
         }
 
-        // Evaluate NudgeEngine rules (L1 / L2 / L3).
-        val recentIds = container.nudgeRuntimeState.getRecentMessageIds()
-        val isQuietNow = TimeFormatters.isQuietHoursNow(settings.quietStart, settings.quietEnd, now)
-        val liveMood = com.nudgepal.app.domain.companion.CompanionMessages.moodForUsage(
-            totalMinutes = appMinutes,
-            dailyGoalMinutes = limit.currentGoalMin,
-            isQuietHours = isQuietNow,
-            hasUsageData = true
-        )
-        val decision = NudgeEngine.decide(
-            NudgeDecisionInput(
-                limit = limit,
-                usedMinutesToday = appMinutes,
-                extraMinutesGranted = container.nudgeRuntimeState.getExtraMinutes(activePkg, now),
-                snoozedUntilMillis = snoozedUntil,
-                lastLevelSentToday = container.nudgeRuntimeState.getLastLevelSent(activePkg, now),
-                lastNudgeAtMillis = container.nudgeRuntimeState.getLastNudgeTime(activePkg, now),
-                reopenedAfterLevel2 = newlyOpenedPkg == activePkg &&
-                    container.nudgeRuntimeState.isReopenAfterLevel2(activePkg, now),
-                intensity = settings.intensity,
-                personality = settings.personality,
-                nickname = settings.nickname,
-                whyText = settings.whyText,
-                governorInput = govInput,
-                historicalLogs = recentLogs,
-                lastUsedIds = recentIds,
-                mood = liveMood
-            )
-        )
+        val activePkg = currentForegroundPkg
+        var sentAppNudgeThisTick = false
 
-        if (decision is NudgeDecision.SendNudge) {
-            container.nudgeRuntimeState.saveRecentMessageIds(
-                com.nudgepal.app.domain.companion.CompanionBrain.appendRecentId(recentIds, decision.messageId)
+        if (activePkg != null && activePkg != packageName) {
+            val limit = limitsByPkg[activePkg]
+            if (limit != null) {
+                val appMinutes = todaySnapshot?.apps
+                    ?.firstOrNull { it.packageName == activePkg }?.usedMinutes
+                    ?: inMemoryMinutes[activePkg]
+                    ?: 0
+                inMemoryMinutes[activePkg] = appMinutes
+                container.nudgeRuntimeState.updateTodayAppMinutes(activePkg, appMinutes, now)
+
+                val effectiveAppLimit = com.nudgepal.app.domain.taper.TaperPlanner.effectiveAppGoalMinutes(
+                    limit = limit,
+                    date = today,
+                    weekendLooser = settings.weekendLooser
+                )
+
+                // Optional Curious Pause on fresh app open (10s per-app cooldown, respects governor/quiet hours).
+                val canDraw = Settings.canDrawOverlays(this)
+                val lastPauseAt = container.nudgeRuntimeState.getLastPauseShownAt(activePkg)
+                val snoozedUntil = container.nudgeRuntimeState.getSnoozedUntil(activePkg, now)
+                if (newlyOpenedPkg == activePkg &&
+                    limit.pauseEnabled &&
+                    canDraw &&
+                    snoozedUntil <= now &&
+                    (now - lastPauseAt) >= PAUSE_COOLDOWN_MS &&
+                    NudgeGovernor.evaluate(govInput) == GovernorBlockReason.ALLOWED
+                ) {
+                    container.nudgeRuntimeState.recordPauseShown(activePkg, now)
+                    val pauseIntent = Intent(this, CuriousPauseActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        putExtra(CuriousPauseActivity.EXTRA_PACKAGE_NAME, activePkg)
+                        putExtra(CuriousPauseActivity.EXTRA_APP_NAME, limit.appName)
+                        putExtra(CuriousPauseActivity.EXTRA_USED_MINUTES, appMinutes)
+                        putExtra(CuriousPauseActivity.EXTRA_IS_SCROLLING, appMinutes >= 5)
+                    }
+                    runCatching { startActivity(pauseIntent) }
+                    return
+                }
+
+                // Evaluate per-app NudgeEngine rules (L1 / L2 / L3) using effective limit.
+                val recentIds = container.nudgeRuntimeState.getRecentMessageIds()
+                val isQuietNow = TimeFormatters.isQuietHoursNow(settings.quietStart, settings.quietEnd, now)
+                val liveMood = com.nudgepal.app.domain.companion.CompanionMessages.moodForUsage(
+                    totalMinutes = appMinutes,
+                    dailyGoalMinutes = effectiveAppLimit,
+                    isQuietHours = isQuietNow,
+                    hasUsageData = todaySnapshot != null
+                )
+                val decision = NudgeEngine.decide(
+                    NudgeDecisionInput(
+                        limit = limit,
+                        usedMinutesToday = appMinutes,
+                        extraMinutesGranted = container.nudgeRuntimeState.getExtraMinutes(activePkg, now),
+                        snoozedUntilMillis = snoozedUntil,
+                        lastLevelSentToday = container.nudgeRuntimeState.getLastLevelSent(activePkg, now),
+                        lastNudgeAtMillis = container.nudgeRuntimeState.getLastNudgeTime(activePkg, now),
+                        reopenedAfterLevel2 = newlyOpenedPkg == activePkg &&
+                            container.nudgeRuntimeState.isReopenAfterLevel2(activePkg, now),
+                        intensity = settings.intensity,
+                        personality = settings.personality,
+                        nickname = settings.nickname,
+                        whyText = settings.whyText,
+                        governorInput = govInput,
+                        historicalLogs = recentLogs,
+                        lastUsedIds = recentIds,
+                        mood = liveMood,
+                        effectiveLimitMinutes = effectiveAppLimit
+                    )
+                )
+
+                if (decision is NudgeDecision.SendNudge) {
+                    val logId = container.nudgeLogRepository.insert(
+                        NudgeLog(
+                            timestamp = now,
+                            packageName = activePkg,
+                            level = decision.level,
+                            messageId = decision.messageId,
+                            userResponse = NudgeLog.RESPONSE_SENT
+                        )
+                    )
+                    val posted = container.notificationHelper.showNudgeNotification(
+                        packageName = activePkg,
+                        level = decision.level,
+                        messageId = decision.messageId,
+                        logId = logId,
+                        body = decision.messageText
+                    )
+                    if (posted) {
+                        container.nudgeRuntimeState.saveRecentMessageIds(
+                            com.nudgepal.app.domain.companion.CompanionBrain.appendRecentId(recentIds, decision.messageId)
+                        )
+                        container.nudgeRuntimeState.recordNudgeSent(activePkg, decision.level, now)
+                        sentAppNudgeThisTick = true
+                    } else {
+                        // Roll back log entry if notification could not be posted so caps/state are not consumed.
+                        container.nudgeLogRepository.deleteById(logId)
+                    }
+                }
+            }
+        }
+
+        // Evaluate global daily goal independently, even when appLimits is empty.
+        // Skip in the same tick as an app nudge to avoid back-to-back duplicate alerts.
+        if (!sentAppNudgeThisTick && todaySnapshot != null) {
+            val effectiveDailyGoal = com.nudgepal.app.domain.taper.TaperPlanner.effectiveGoalForDate(
+                baseGoalMinutes = settings.dailyGoalMinutes,
+                date = today,
+                weekendLooser = settings.weekendLooser
             )
-            val logId = container.nudgeLogRepository.insert(
-                NudgeLog(
-                    timestamp = now,
-                    packageName = activePkg,
-                    level = decision.level,
-                    messageId = decision.messageId,
-                    userResponse = NudgeLog.RESPONSE_SENT
+            val recentIds = container.nudgeRuntimeState.getRecentMessageIds()
+            val isQuietNow = TimeFormatters.isQuietHoursNow(settings.quietStart, settings.quietEnd, now)
+            val globalMood = com.nudgepal.app.domain.companion.CompanionMessages.moodForUsage(
+                totalMinutes = todaySnapshot.totalMinutes,
+                dailyGoalMinutes = effectiveDailyGoal,
+                isQuietHours = isQuietNow,
+                hasUsageData = true
+            )
+            val globalDecision = NudgeEngine.decideGlobalDaily(
+                com.nudgepal.app.domain.nudge.GlobalDailyNudgeInput(
+                    dailyGoalMinutes = effectiveDailyGoal,
+                    totalUsedMinutesToday = todaySnapshot.totalMinutes,
+                    extraMinutesGranted = container.nudgeRuntimeState.getGlobalExtraMinutes(now),
+                    snoozedUntilMillis = container.nudgeRuntimeState.getGlobalSnoozedUntil(now),
+                    lastLevelSentToday = container.nudgeRuntimeState.getGlobalLastLevelSent(now),
+                    lastNudgeAtMillis = container.nudgeRuntimeState.getGlobalLastNudgeTime(now),
+                    intensity = settings.intensity,
+                    personality = settings.personality,
+                    nickname = settings.nickname,
+                    whyText = settings.whyText,
+                    governorInput = govInput,
+                    historicalLogs = recentLogs,
+                    lastUsedIds = recentIds,
+                    mood = globalMood
                 )
             )
-            container.nudgeRuntimeState.recordNudgeSent(activePkg, decision.level, now)
-            container.notificationHelper.showNudgeNotification(
-                packageName = activePkg,
-                level = decision.level,
-                messageId = decision.messageId,
-                logId = logId,
-                body = decision.messageText
-            )
+            if (globalDecision is NudgeDecision.SendNudge) {
+                val globalPkg = com.nudgepal.app.domain.nudge.NudgeRuntimeState.GLOBAL_DAILY_PKG
+                val logId = container.nudgeLogRepository.insert(
+                    NudgeLog(
+                        timestamp = now,
+                        packageName = globalPkg,
+                        level = globalDecision.level,
+                        messageId = globalDecision.messageId,
+                        userResponse = NudgeLog.RESPONSE_SENT
+                    )
+                )
+                val posted = container.notificationHelper.showNudgeNotification(
+                    packageName = globalPkg,
+                    level = globalDecision.level,
+                    messageId = globalDecision.messageId,
+                    logId = logId,
+                    body = globalDecision.messageText
+                )
+                if (posted) {
+                    container.nudgeRuntimeState.saveRecentMessageIds(
+                        com.nudgepal.app.domain.companion.CompanionBrain.appendRecentId(recentIds, globalDecision.messageId)
+                    )
+                    container.nudgeRuntimeState.recordGlobalNudgeSent(globalDecision.level, now)
+                } else {
+                    container.nudgeLogRepository.deleteById(logId)
+                }
+            }
         }
     }
 
@@ -313,13 +406,20 @@ class MonitorService : Service() {
         private const val PAUSE_COOLDOWN_MS = 10_000L
         private const val ACTION_STOP = "com.nudgepal.app.action.STOP_MONITOR"
 
-        fun start(context: Context) {
+        fun start(context: Context): Boolean {
+            val app = context.applicationContext as? NudgePalApplication
+            if (app != null && !app.appContainer.usageRepository.hasUsageAccess()) {
+                return false
+            }
             val intent = Intent(context, MonitorService::class.java)
-            ContextCompat.startForegroundService(context, intent)
+            return runCatching {
+                ContextCompat.startForegroundService(context, intent)
+                true
+            }.getOrDefault(false)
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, MonitorService::class.java))
+            runCatching { context.stopService(Intent(context, MonitorService::class.java)) }
         }
     }
 }

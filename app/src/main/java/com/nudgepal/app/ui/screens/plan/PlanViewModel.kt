@@ -148,6 +148,10 @@ class PlanViewModel(
         viewModelScope.launch { preferencesStore.setTaperPace(pace) }
     }
 
+    fun setTaperTargetMinutes(minutes: Int) {
+        viewModelScope.launch { preferencesStore.setTaperTargetMinutes(minutes) }
+    }
+
     fun setSmartAutoTaper(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setSmartAutoTaper(enabled) }
     }

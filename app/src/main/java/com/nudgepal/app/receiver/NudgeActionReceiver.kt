@@ -38,7 +38,9 @@ class NudgeActionReceiver : BroadcastReceiver() {
 
                 when (action) {
                     ACTION_EXTEND_5M -> {
-                        if (packageName.isNotBlank()) {
+                        if (packageName == com.nudgepal.app.domain.nudge.NudgeRuntimeState.GLOBAL_DAILY_PKG) {
+                            container.nudgeRuntimeState.addGlobalExtraMinutes(5, now)
+                        } else if (packageName.isNotBlank()) {
                             container.nudgeRuntimeState.addExtraMinutes(packageName, 5, now)
                         }
                         if (logId > 0L) {
@@ -53,7 +55,12 @@ class NudgeActionReceiver : BroadcastReceiver() {
                     }
 
                     ACTION_LATER -> {
-                        if (packageName.isNotBlank()) {
+                        if (packageName == com.nudgepal.app.domain.nudge.NudgeRuntimeState.GLOBAL_DAILY_PKG) {
+                            container.nudgeRuntimeState.setGlobalSnoozedForMinutes(
+                                settings.intensity.snoozeMinutes,
+                                now
+                            )
+                        } else if (packageName.isNotBlank()) {
                             container.nudgeRuntimeState.setSnoozedForMinutes(
                                 packageName,
                                 settings.intensity.snoozeMinutes,

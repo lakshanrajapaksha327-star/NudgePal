@@ -81,7 +81,12 @@ fun HomeScreen(
     val snapshot = (state.usageState as? HomeUsageState.Loaded)?.snapshot
     val hasData = snapshot != null
     val totalMin = snapshot?.totalMinutes ?: 0
-    val goalMin = settings.dailyGoalMinutes
+    val today = java.time.LocalDate.now()
+    val goalMin = com.nudgepal.app.domain.taper.TaperPlanner.effectiveGoalForDate(
+        baseGoalMinutes = settings.dailyGoalMinutes,
+        date = today,
+        weekendLooser = settings.weekendLooser
+    )
     val isQuiet = TimeFormatters.isQuietHoursNow(settings.quietStart, settings.quietEnd)
     val mood = CompanionMessages.moodForUsage(
         totalMinutes = totalMin,
@@ -297,10 +302,20 @@ fun HomeScreen(
                             is HomeUsageState.Error -> "--"
                             is HomeUsageState.Loaded -> TimeFormatters.formatDurationMillis(snapshot!!.totalDurationMillis)
                         }
-                        val secondaryText = stringResource(
-                            R.string.home_goal_subtitle,
-                            TimeFormatters.formatDurationMinutes(goalMin)
-                        )
+                        val screenSub = snapshot?.screenInteractiveDurationMillis?.takeIf { it >= 60_000L }
+                            ?.let { TimeFormatters.formatDurationMillis(it) }
+                        val secondaryText = if (screenSub != null) {
+                            stringResource(
+                                R.string.home_goal_subtitle_with_screen,
+                                TimeFormatters.formatDurationMinutes(goalMin),
+                                screenSub
+                            )
+                        } else {
+                            stringResource(
+                                R.string.home_goal_subtitle,
+                                TimeFormatters.formatDurationMinutes(goalMin)
+                            )
+                        }
                         val statusText = when {
                             state.usageState is HomeUsageState.Loading -> stringResource(R.string.home_loading)
                             hasData && totalMin <= goalMin -> stringResource(
@@ -334,10 +349,15 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val pickupsLabel = if (snapshot?.pickupsAreScreenInteractive == false) {
+                            stringResource(R.string.home_stat_app_opens)
+                        } else {
+                            stringResource(R.string.home_stat_pickups)
+                        }
                         StatMiniCard(
                             icon = Icons.Rounded.PhoneAndroid,
                             value = snapshot?.pickups?.toString() ?: stringResource(R.string.home_stat_no_data),
-                            label = stringResource(R.string.home_stat_pickups),
+                            label = pickupsLabel,
                             tint = NudgeColors.AccentLight,
                             modifier = Modifier.weight(1f)
                         )
@@ -381,15 +401,22 @@ fun HomeScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                     state.topThreeApps.forEach { app ->
                                         val limit = state.limitsByPackage[app.packageName]
-                                        val fraction = if (limit != null && limit.currentGoalMin > 0) {
-                                            (app.usedMinutes.toFloat() / limit.currentGoalMin.toFloat()).coerceIn(0.05f, 1f)
+                                        val effectiveLimit = limit?.let {
+                                            com.nudgepal.app.domain.taper.TaperPlanner.effectiveAppGoalMinutes(
+                                                limit = it,
+                                                date = today,
+                                                weekendLooser = settings.weekendLooser
+                                            )
+                                        }
+                                        val fraction = if (effectiveLimit != null && effectiveLimit > 0) {
+                                            (app.usedMinutes.toFloat() / effectiveLimit.toFloat()).coerceIn(0.05f, 1f)
                                         } else {
                                             (app.durationMillis.toFloat() / maxDuration.toFloat()).coerceIn(0.05f, 1f)
                                         }
                                         FocusAppRow(
                                             app = app,
                                             barFraction = fraction,
-                                            limitMinutes = limit?.currentGoalMin
+                                            limitMinutes = effectiveLimit
                                         )
                                     }
                                 }

@@ -93,7 +93,16 @@ class RhythmViewModel(
 
     fun markCompletedToday(reminder: Reminder) {
         viewModelScope.launch {
-            reminderRepository.markCompleted(reminder.id, TimeFormatters.todayDateKey())
+            val todayKey = TimeFormatters.todayDateKey()
+            reminderRepository.markCompleted(reminder.id, todayKey)
+            reminderScheduler.cancel(reminder.id)
+            if (reminder.oneTimeDate.isNullOrBlank()) {
+                if (reminder.enabled) {
+                    reminderScheduler.schedule(reminder.copy(lastCompletedDate = todayKey), skipToday = true)
+                }
+            } else {
+                reminderRepository.setEnabled(reminder.id, false)
+            }
         }
     }
 
